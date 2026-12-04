@@ -1,15 +1,25 @@
 ---
 name: to-orca-pr
-description: Spawn a fixed Orca PR-delivery worker — Devin, using its configured default model — to run the repository's `/to-auto-pr` flow for the current branch. Use when the user says "to-orca-pr", wants this branch delivered to a PR, or wants PR creation/update delegated to an Orca worker.
+description: Spawn an Orca PR-delivery worker (always Cursor, Grok 4.7 Medium, non-fast) to run the repository's `/to-auto-pr` flow for the current branch, then babysit the PR per the repo's `.orca/pr-babysit.md` until CI and the AI review are in; the main agent then investigates every review comment and reports to the user. Use when the user says "to-orca-pr", wants this branch delivered to a PR, or wants PR creation/update delegated to an Orca worker.
 ---
 
 # To Orca PR
 
 Spawn an Orca worker to deliver the current branch to a pull request. Do not commit, push, create or update the PR, or run `/to-auto-pr` in this session yourself.
 
-Fixed worker engine: `--agent devin`, with **no `--model` and no `--effort`**.
+## Worker engine
 
-Orca cannot pass a launch-time model to Devin workers — `--model` is supported only for Claude, Codex, Cursor, Antigravity, Grok, Muse, OMP, OpenCode, and Pi; Devin falls in Orca's "other agents" bucket and launches with the model from its own configuration (`agent.model` in `~/.config/devin/config.json`, or `DEVIN_MODEL`). `--effort` requires `--model`, so it cannot be passed either. Do not try to pin a model — report which configured default the worker will use instead.
+Fixed, no selection and no per-repo override:
+
+| `--agent` | `--model` | `--effort` |
+|-----------|-----------|------------|
+| `cursor` | `grok-4.7-medium` | — (effort is part of the model id) |
+
+This is Grok 4.7 Medium, never a `-fast` variant. Before spawning, run `cursor-agent models` and confirm `grok-4.7-medium` is listed. If it is missing or renamed, tell the user and stop; never substitute another model, and never pick a `-fast` id.
+
+## Babysit instructions
+
+Read `<repo-root>/.orca/pr-babysit.md`. That per-repo file is the only source of truth for how the worker waits for CI and the AI review after the PR exists (what counts as CI, which comment or check is the AI review, polling and timeout, what to collect). If it is missing, stop and tell the user to create it from [pr-babysit-template.md](pr-babysit-template.md). Do not invent babysit rules. `.orca/` may be git-ignored and absent in other worktrees, so paste the file's contents into the dispatch spec instead of referring to its path.
 
 ## Coordinator context brief
 
@@ -42,8 +52,7 @@ ORCA skills get orchestration
 ```
 
 - `status` must report `result.app.running: true` and a ready runtime. Otherwise report the exact error and stop. Do not run `ORCA open` to retry.
-- `devin` must appear in `agent installed`. If it does not, tell the user and stop.
-- Read `agent.model` from `~/.config/devin/config.json` (fall back to the `DEVIN_MODEL` environment variable when set) so you can tell the user which model the worker will run on. When neither is set, the worker uses Devin's built-in default — say so. Do not attempt to verify or pin a specific model id; Orca cannot pass one to Devin.
+- `cursor` must appear in `agent installed`. If it does not, tell the user, show the installed agents, and stop.
 - Read the orchestration guide once. It is version-matched; if it disagrees with this skill, the guide wins. Use `ORCA orchestration worker-start --help` for flags.
 
 ## 2. Write the dispatch spec
@@ -95,32 +104,58 @@ When `/to-auto-pr` syncs the branch with its base branch, whether by merge or re
 5. If the answer does not resolve the conflict, leave the worktree in a safe state and report the blocker. Do not guess.
 6. After conflicts are resolved or if there were none, continue the normal `/to-auto-pr` flow.
 
-Done means `/to-auto-pr` has completed its own report and a PR was created or updated, or the skill stopped at a clearly reported blocker.
+## Babysit phase
 
-When finished, report with worker_done: outcome, PR URL if any, the commands you ran with their results, files committed and pushed, the hygiene-audit result (`Hygiene audit: clean` or the list of stripped commits with their original trailers), the complete conflict-resolution log (or `Conflicts: none`), and any deviation or blocker. A non-zero exit from a required command means the task failed; report it, do not hide it.
+Once `/to-auto-pr` has created or updated the PR, do not report yet. Follow the babysit instructions below until they say you are done, then report once with worker_done. Polling is expected here (use the cadence in the instructions). Babysitting is read-only: do not push fixes, edit the PR, reply to or resolve review threads, or re-trigger workflows unless the instructions say so.
+
+<paste the full contents of `.orca/pr-babysit.md` here>
+
+Done means `/to-auto-pr` has completed its own report, a PR was created or updated, and the babysit instructions' completion condition is met (or a timeout or blocker is clearly reported).
+
+When finished, report with worker_done: outcome, PR URL if any, the commands you ran with their results, files committed and pushed, the hygiene-audit result (`Hygiene audit: clean` or the list of stripped commits with their original trailers), the complete conflict-resolution log (or `Conflicts: none`), the babysit report exactly as the instructions require (CI results and every AI review comment verbatim with author, file, line and link — do not summarize or judge them), and any deviation or blocker. A non-zero exit from a required command means the task failed; report it, do not hide it.
 ```
 
 ## 3. Spawn the worker
 
 ```text
-ORCA orchestration worker-start --environment local --spec-file <spec path> --worktree current --agent devin --task-title "Deliver branch to PR" --json
+ORCA orchestration worker-start --environment local --spec-file <spec path> --worktree current --agent cursor --model grok-4.7-medium --task-title "Deliver branch to PR" --json
 ```
 
+- Always pass `--agent cursor --model grok-4.7-medium`; never pass `--effort`.
 - Always use `--worktree current`: the purpose of this skill is to deliver the branch and uncommitted work in the current worktree.
-- If `worker-start` fails, do not rerun it. Read `failedStage` and the printed recovery steps, and load `ORCA skills get orchestration --reference references/recovery-and-cleanup.md`. If the outcome is unknown, check `ORCA orchestration worker-list --environment local` before anything else. A missing Devin CLI shows up as an `agent_readiness` timeout.
+- If `worker-start` fails, do not rerun it. Read `failedStage` and the printed recovery steps, and load `ORCA skills get orchestration --reference references/recovery-and-cleanup.md`. If the outcome is unknown, check `ORCA orchestration worker-list --environment local` before anything else. A missing agent CLI shows up as an `agent_readiness` timeout.
 - If the receipt has `next`, follow it.
 
 ## 4. After spawning
 
-- Tell the user: spec path, agent (`devin`), the configured model the worker will use, worktree, Run and dispatch ids from the receipt.
+- Tell the user: spec path, the agent and model (`cursor`, `grok-4.7-medium`), worktree, Run and dispatch ids from the receipt. Mention that the worker reports only after CI and the AI review are in, so it can take a while.
 - **End your turn.** Orca wakes you when the worker reports. Never poll, sleep-loop, or watch the terminal.
 - When woken: read `worker_done` (use `ORCA orchestration worker-read --dispatch <dispatch_id>` if you need more output). If the worker asks a branch-naming, conflict-resolution, or other user-decision question, answer it yourself only when the coordinator context brief or the user's instructions settle it; otherwise ask the user first. Reply with `ORCA orchestration reply --id <message_id> --body "<answer>"`. After a conflict-resolution answer, the worker should continue the regular `/to-auto-pr` flow.
-- Report the worker's PR URL, evidence, complete conflict-resolution log (or that there were no conflicts), and blockers. Rerun checks only if something is missing or contradictory.
+- Report the worker's PR URL, evidence, complete conflict-resolution log (or that there were no conflicts), hygiene-audit result, CI status per check, and blockers. Rerun checks only if something is missing or contradictory.
+- **Investigate every review comment yourself before replying to the user.** For each AI review comment in the worker's report, read the referenced code in the worktree (and run read-only commands such as `git diff <base>...HEAD` or grep when needed), decide whether the comment is correct, and report it in this exact shape:
+
+  ````markdown
+  ### <n>. <short title> — <file>:<line> (<link>)
+  **Reported:** <the original description, verbatim from the comment>
+  **Valid:** yes | no | partly — <evidence from the code, one to three sentences>
+  **How to fix:**
+  ```<lang>
+  <concrete code example of the fix: before/after or the changed snippet>
+  ```
+  **Blast radius:** <files touched and approximate LOC changed, plus anything else affected: callers, tests, types, other packages>
+  ````
+
+  For an invalid comment, still give Reported and Valid with the evidence; replace the fix with a one-line reason to dismiss it and a blast radius of `none`. Keep the reviewer's severity order.
+- For each failed CI check, add a short entry: check name, failing step, the likely cause from the log excerpt, and the same fix and blast-radius lines when it is a code problem.
+- End with a one-line status: CI green/red, number of valid vs invalid review comments, and which fixes the user wants. Do not apply any fix, push, or reply on the PR until the user confirms.
 
 ## Never
 
 - Deliver the branch yourself instead of spawning the worker.
-- Use a different agent, or pass `--model`/`--effort` — Orca rejects launch-time model selection for Devin; the worker always runs on Devin's configured default model.
+- Use any agent or model other than `cursor` / `grok-4.7-medium`, use a `-fast` variant, or pass `--effort`.
+- Spawn the worker without the repo's `.orca/pr-babysit.md` pasted into the spec, or write babysit rules yourself.
+- Relay review comments to the user without investigating each one, or omit the original description, validity, fix example or blast radius.
+- Apply review fixes or push to the PR before the user confirms.
 - Inline or duplicate the contents of `/to-auto-pr` or `/to-pr-description`; refer to those stable repository skills by name.
 - Spawn the worker without the 50-200 line coordinator context brief.
 - Hide or omit conflict resolutions or hygiene-audit results from the final report.

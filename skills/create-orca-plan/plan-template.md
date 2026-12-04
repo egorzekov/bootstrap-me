@@ -16,12 +16,31 @@ Remember the calibration: the implementer is a competent agent working cold. Wri
 
 ## 1. Affected files
 
-| Action | Path | Responsibility |
-|--------|------|----------------|
-| Create | `exact/path/new_module.rs` | <one responsibility> |
-| Modify | `exact/path/existing.rs` | <what changes and why> |
-| Modify | `exact/path/__tests__/existing.test.rs` | <what it covers> |
-| Delete | `exact/path/old.rs` | <why it goes> |
+One tree per monorepo package or crate (a single-package repo has one), paths relative to the repo root. Tree = structure only; each file leaf is tagged `# <index> <Action>`. The table below it, keyed by the same index, holds the full path and what changes. Number files continuously in tree order across all trees. Collapse single-child directory chains (`a/b/c/`). Put source and test trees in separate blocks per package.
+
+Actions: `Add` · `Edit` · `Delete` · `Rename` (the Change column names the old path).
+
+### `<package-or-crate-path>` (`<package or crate name>`)
+
+```text
+<package-or-crate-path>/src/
+├── <dir>/
+│   ├── <existing>.rs        # 1 Edit
+│   └── <new_module>.rs      # 2 Add
+└── <old>.rs                 # 3 Delete
+
+<package-or-crate-path>/test/
+└── <dir>/<existing>.test.rs # 4 Edit
+```
+
+| # | Path | Action | Change |
+|---|------|--------|--------|
+| 1 | `<package-or-crate-path>/src/<dir>/<existing>.rs` | Edit | <what changes and why; include conditions and decisions about this file> |
+| 2 | `<package-or-crate-path>/src/<dir>/<new_module>.rs` | Add | <one responsibility> |
+| 3 | `<package-or-crate-path>/src/<old>.rs` | Delete | <why it goes> |
+| 4 | `<package-or-crate-path>/test/<dir>/<existing>.test.rs` | Edit | <what it covers> |
+
+Tasks list the same full paths in their `Files:` blocks; if the tree/table and a task ever disagree, the task wins.
 
 Do not touch: <files or areas out of bounds>
 

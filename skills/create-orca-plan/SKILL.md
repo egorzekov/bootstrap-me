@@ -34,7 +34,7 @@ Write the plan with your file tool, following [plan-template.md](plan-template.m
 
 The plan is a contract for a competent agent working cold: it knows how to code, structure tests and run a red-green loop — what it lacks is project context. The plan supplies the context, the decisions, and the important implementation shape. It is not a line-by-line script, but it must be concrete enough that the implementer is not inventing the design from prose. Apply these rules:
 
-- **Start with affected files.** A table of every file to create, modify or delete, with its responsibility, before any task.
+- **Start with affected files.** One indexed tree per monorepo package or crate (`# <index> <Action>` on each file leaf, actions `Add`/`Edit`/`Delete`/`Rename`), plus a table keyed by the same index with full path, action and change description, before any task. Table text is uncapped: put conditions and per-file decisions there. Follow the format in [plan-template.md](plan-template.md).
 - **Bite-sized tasks.** Each task is one coherent change an implementer finishes in about 15-30 minutes and ends with a commit. Use steps only where ordering matters (e.g. refactor before extending); do not choreograph the implementer's inner loop.
 - **Exact paths, exact commands, expected output.** Every verification step names the command and what success looks like.
 - **Design in real code, not just prose.** Use markdown code blocks for the important implementation shape: type and enum definitions, struct fields, function/method signatures, constants, exact data, and the control flow of non-obvious algorithms. For small pure functions and core state transitions, include complete or near-complete bodies when they are the design. The implementer should be able to reconstruct the module without inventing names, formulas, branches, or data. Do NOT transcribe imports, test bodies, repetitive mechanical glue, or boilerplate the implementer can obviously derive — name the existing file to imitate instead.
@@ -54,7 +54,7 @@ Re-read the finished file with fresh eyes and fix problems inline:
 3. Calibration scan: no test implementations, no "watch it fail" choreography, no transcribed imports/boilerplate; important types, functions, constants, algorithms, and state transitions appear as concrete code blocks rather than only prose.
 4. Type and name consistency across tasks.
 5. Every command is runnable as written from the stated directory.
-6. Affected-files table matches the files the tasks actually touch.
+6. The affected-files tree, its table and every task's `Files:` list name exactly the same files, with matching actions and indexes continuous from 1.
 
 ## Phase 2: choose the worker and spawn it
 
@@ -97,7 +97,7 @@ Implement the plan at <ABSOLUTE PATH TO PLAN>.
 Read the whole plan first, then execute it task by task, in order. The plan specifies what to build, the exact semantics and data, what to test and how to verify — you decide the mechanical how (test structure, imports, glue code), following the repo conventions the plan names. Write tests for the behaviors the plan requires and run every verification command.
 
 Constraints:
-- Edit only the files listed in the plan's "Affected files" table.
+- Edit only the files listed in the plan's "Affected files" section (tree and table).
 - Do not change the plan file.
 - Commit after each task using the commit messages in the plan. Do not add AI or tool attribution to commits: no `Generated with`, `Co-Authored-By`, `Created by`, assistant/model credits, or similar trailers. If your harness adds attribution automatically, strip it before committing.
 - If a step cannot be done as written, or you must decide something the plan does not cover, run `orca orchestration ask` with one specific question and wait for the answer. Do not guess.
