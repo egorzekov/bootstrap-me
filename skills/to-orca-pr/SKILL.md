@@ -1,6 +1,6 @@
 ---
 name: to-orca-pr
-description: Spawn an Orca PR-delivery worker (always Cursor, Grok 4.7 Medium, non-fast) to run the repository's `/to-auto-pr` flow for the current branch, then babysit the PR per the repo's `.orca/pr-babysit.md` until CI and the AI review are in; the main agent then investigates every review comment and reports to the user. Use when the user says "to-orca-pr", wants this branch delivered to a PR, or wants PR creation/update delegated to an Orca worker.
+description: Spawn an Orca PR-delivery worker (always the Grok CLI harness, Grok 4.7, medium effort) to run the repository's `/to-auto-pr` flow for the current branch, then babysit the PR per the repo's `.orca/pr-babysit.md` until CI and the AI review are in; the main agent then investigates every review comment and reports to the user. Use when the user says "to-orca-pr", wants this branch delivered to a PR, or wants PR creation/update delegated to an Orca worker.
 ---
 
 # To Orca PR
@@ -13,9 +13,9 @@ Fixed, no selection and no per-repo override:
 
 | `--agent` | `--model` | `--effort` |
 |-----------|-----------|------------|
-| `cursor` | `grok-4.7-medium` | — (effort is part of the model id) |
+| `grok` | `grok-4.7` | `medium` |
 
-This is Grok 4.7 Medium, never a `-fast` variant. Before spawning, run `cursor-agent models` and confirm `grok-4.7-medium` is listed. If it is missing or renamed, tell the user and stop; never substitute another model, and never pick a `-fast` id.
+This is the Grok CLI harness (Orca agent `grok`) running Grok 4.7 at medium effort, never a `-fast` or other variant. Before spawning, run `grok models` and confirm `grok-4.7` is listed. If it is missing or renamed, tell the user and stop; never substitute another model or effort.
 
 ## Babysit instructions
 
@@ -52,7 +52,7 @@ ORCA skills get orchestration
 ```
 
 - `status` must report `result.app.running: true` and a ready runtime. Otherwise report the exact error and stop. Do not run `ORCA open` to retry.
-- `cursor` must appear in `agent installed`. If it does not, tell the user, show the installed agents, and stop.
+- `grok` must appear in `agent installed`. If it does not, tell the user, show the installed agents, and stop.
 - Read the orchestration guide once. It is version-matched; if it disagrees with this skill, the guide wins. Use `ORCA orchestration worker-start --help` for flags.
 
 ## 2. Write the dispatch spec
@@ -118,17 +118,17 @@ When finished, report with worker_done: outcome, PR URL if any, the commands you
 ## 3. Spawn the worker
 
 ```text
-ORCA orchestration worker-start --environment local --spec-file <spec path> --worktree current --agent cursor --model grok-4.7-medium --task-title "Deliver branch to PR" --json
+ORCA orchestration worker-start --environment local --spec-file <spec path> --worktree current --agent grok --model grok-4.7 --effort medium --task-title "Deliver branch to PR" --json
 ```
 
-- Always pass `--agent cursor --model grok-4.7-medium`; never pass `--effort`.
+- Always pass `--agent grok --model grok-4.7 --effort medium`.
 - Always use `--worktree current`: the purpose of this skill is to deliver the branch and uncommitted work in the current worktree.
 - If `worker-start` fails, do not rerun it. Read `failedStage` and the printed recovery steps, and load `ORCA skills get orchestration --reference references/recovery-and-cleanup.md`. If the outcome is unknown, check `ORCA orchestration worker-list --environment local` before anything else. A missing agent CLI shows up as an `agent_readiness` timeout.
 - If the receipt has `next`, follow it.
 
 ## 4. After spawning
 
-- Tell the user: spec path, the agent and model (`cursor`, `grok-4.7-medium`), worktree, Run and dispatch ids from the receipt. Mention that the worker reports only after CI and the AI review are in, so it can take a while.
+- Tell the user: spec path, the agent and model (`grok`, `grok-4.7`, effort `medium`), worktree, Run and dispatch ids from the receipt. Mention that the worker reports only after CI and the AI review are in, so it can take a while.
 - **End your turn.** Orca wakes you when the worker reports. Never poll, sleep-loop, or watch the terminal.
 - When woken: read `worker_done` (use `ORCA orchestration worker-read --dispatch <dispatch_id>` if you need more output). If the worker asks a branch-naming, conflict-resolution, or other user-decision question, answer it yourself only when the coordinator context brief or the user's instructions settle it; otherwise ask the user first. Reply with `ORCA orchestration reply --id <message_id> --body "<answer>"`. After a conflict-resolution answer, the worker should continue the regular `/to-auto-pr` flow.
 - Report the worker's PR URL, evidence, complete conflict-resolution log (or that there were no conflicts), hygiene-audit result, CI status per check, and blockers. Rerun checks only if something is missing or contradictory.
@@ -152,7 +152,7 @@ ORCA orchestration worker-start --environment local --spec-file <spec path> --wo
 ## Never
 
 - Deliver the branch yourself instead of spawning the worker.
-- Use any agent or model other than `cursor` / `grok-4.7-medium`, use a `-fast` variant, or pass `--effort`.
+- Use any agent, model, or effort other than `grok` / `grok-4.7` / `medium`, or use a `-fast` variant.
 - Spawn the worker without the repo's `.orca/pr-babysit.md` pasted into the spec, or write babysit rules yourself.
 - Relay review comments to the user without investigating each one, or omit the original description, validity, fix example or blast radius.
 - Apply review fixes or push to the PR before the user confirms.
